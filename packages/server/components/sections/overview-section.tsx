@@ -72,19 +72,34 @@ const alerts = [
 ]
 
 export function OverviewSection() {
+  const [sysData, setSysData] = React.useState<any>(null)
+
+  React.useEffect(() => {
+    fetch('/api/system')
+      .then(r => r.json())
+      .then(setSysData)
+      .catch(console.error)
+  }, [])
+
+  const projectName = sysData?.config?.projectName || "phasezero-project"
+  const projectRoot = sysData?.projectRoot || process.cwd()
+  const agentsActive = sysData?.agentActive ? 1 : 0
+  const loadedSkills = sysData?.skills?.length || 0
+  const hooksConfigured = sysData?.hooks?.length || 0
+
   return (
     <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
       {/* Project header */}
       <div className="flex flex-col gap-1 px-4 lg:px-6">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-semibold text-foreground">devcontrol/main-app</h2>
+          <h2 className="text-lg font-semibold text-foreground">{projectName}</h2>
           <Badge variant="outline" className="gap-1 text-xs font-normal">
             <IconBrandGithub className="size-3" />
-            main
+            {projectRoot.split(/[\/\\]/).pop() || 'local'}
           </Badge>
           <div className="flex items-center gap-1.5">
             <span className="status-dot status-dot-active" />
-            <span className="text-xs text-muted-foreground">3 agents active</span>
+            <span className="text-xs text-muted-foreground">{agentsActive} agents active</span>
           </div>
         </div>
       </div>
@@ -100,28 +115,28 @@ export function OverviewSection() {
           footer="From last week"
         />
         <StatCard
-          title="Active PRs"
-          value="8"
-          change="+2"
-          trend="up"
-          icon={IconBrandGithub}
-          footer="Across 3 repos"
+          title="Active Capabilities"
+          value={loadedSkills.toString()}
+          change="+"
+          trend="neutral"
+          icon={IconBolt}
+          footer="Loaded Runtime Skills"
         />
         <StatCard
           title="Running Agents"
-          value="3"
+          value={agentsActive.toString()}
           change="0"
           trend="neutral"
           icon={IconRobot}
-          footer="Bug Fixer, Refactorer, Deploy"
+          footer={agentsActive > 0 ? "PhaseZero Core" : "None"}
         />
         <StatCard
           title="Automations"
-          value="14"
-          change="+1"
-          trend="up"
-          icon={IconBolt}
-          footer="2 scheduled today"
+          value={hooksConfigured.toString()}
+          change="0"
+          trend="neutral"
+          icon={IconAlertTriangle}
+          footer="Configured Event Hooks"
         />
       </div>
 
@@ -163,13 +178,12 @@ export function OverviewSection() {
             {alerts.map((alert, i) => (
               <div key={i} className="flex items-start gap-3">
                 <IconAlertTriangle
-                  className={`mt-0.5 size-4 shrink-0 ${
-                    alert.severity === "error"
+                  className={`mt-0.5 size-4 shrink-0 ${alert.severity === "error"
                       ? "text-destructive"
                       : alert.severity === "warning"
-                      ? "text-warning"
-                      : "text-info"
-                  }`}
+                        ? "text-warning"
+                        : "text-info"
+                    }`}
                 />
                 <div className="flex flex-col gap-0.5">
                   <span className="text-sm text-foreground">{alert.title}</span>
@@ -219,13 +233,12 @@ export function OverviewSection() {
               {recentActions.map((action, i) => (
                 <div key={i} className="flex items-start gap-3 rounded-lg border bg-secondary/30 p-3">
                   <div
-                    className={`mt-0.5 status-dot ${
-                      action.type === "success"
+                    className={`mt-0.5 status-dot ${action.type === "success"
                         ? "status-dot-active"
                         : action.type === "warning"
-                        ? "status-dot-idle"
-                        : "status-dot-offline"
-                    }`}
+                          ? "status-dot-idle"
+                          : "status-dot-offline"
+                      }`}
                   />
                   <div className="flex flex-1 flex-col gap-0.5">
                     <div className="flex items-center gap-2">

@@ -1,9 +1,15 @@
 import type { PhaseZeroConfig, LLMProvider } from "@phasezero/core";
+import type { RuntimeContext } from "@phasezero/core";
+import { Agent } from "@phasezero/core";
 
 export interface PhaseZeroRuntime {
     config: PhaseZeroConfig;
     llm: LLMProvider | null;
     projectRoot: string;
+    /** Full RuntimeContext from bootstrapRuntime() — available after server init. */
+    runtimeContext?: RuntimeContext;
+    /** Pre-configured Agent instance for the project. */
+    agent?: Agent;
 }
 
 // Global runtime module-level variable

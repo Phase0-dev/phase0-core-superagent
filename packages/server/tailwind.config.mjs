@@ -1,13 +1,17 @@
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
 import tailwindAnimate from 'tailwindcss-animate'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 /** @type {import('tailwindcss').Config} */
 export default {
     darkMode: ['class'],
     content: [
-        './pages/**/*.{js,ts,jsx,tsx,mdx}',
-        './components/**/*.{js,ts,jsx,tsx,mdx}',
-        './app/**/*.{js,ts,jsx,tsx,mdx}',
-        './lib/**/*.{js,ts,jsx,tsx,mdx}',
+        join(__dirname, './pages/**/*.{js,ts,jsx,tsx,mdx}'),
+        join(__dirname, './components/**/*.{js,ts,jsx,tsx,mdx}'),
+        join(__dirname, './app/**/*.{js,ts,jsx,tsx,mdx}'),
+        join(__dirname, './lib/**/*.{js,ts,jsx,tsx,mdx}'),
     ],
     theme: {
         extend: {

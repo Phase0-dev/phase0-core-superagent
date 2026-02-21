@@ -41,69 +41,6 @@ interface Agent {
   skills: string[]
 }
 
-const agents: Agent[] = [
-  {
-    id: "1",
-    name: "Bug Fixer",
-    role: "Automated bug detection and resolution",
-    status: "active",
-    permissions: "Read/Write",
-    integrations: ["GitHub", "Sentry"],
-    tasksCompleted: 142,
-    lastActivity: "2m ago",
-    contextUsage: 68,
-    skills: ["Code Analysis", "Test Generation", "Git Operations"],
-  },
-  {
-    id: "2",
-    name: "Refactorer",
-    role: "Code quality improvement and optimization",
-    status: "active",
-    permissions: "Read/Write",
-    integrations: ["GitHub"],
-    tasksCompleted: 89,
-    lastActivity: "8m ago",
-    contextUsage: 45,
-    skills: ["AST Manipulation", "Code Metrics", "Pattern Matching"],
-  },
-  {
-    id: "3",
-    name: "Deploy Manager",
-    role: "Deployment orchestration and monitoring",
-    status: "idle",
-    permissions: "Admin",
-    integrations: ["GitHub", "Vercel", "Slack"],
-    tasksCompleted: 234,
-    lastActivity: "15m ago",
-    contextUsage: 12,
-    skills: ["CI/CD", "Environment Management", "Rollback"],
-  },
-  {
-    id: "4",
-    name: "Security Agent",
-    role: "Vulnerability scanning and patching",
-    status: "active",
-    permissions: "Read/Write",
-    integrations: ["GitHub", "Snyk"],
-    tasksCompleted: 56,
-    lastActivity: "1h ago",
-    contextUsage: 32,
-    skills: ["CVE Detection", "Dependency Audit", "SAST"],
-  },
-  {
-    id: "5",
-    name: "Docs Generator",
-    role: "Automated documentation creation",
-    status: "error",
-    permissions: "Read",
-    integrations: ["GitHub"],
-    tasksCompleted: 23,
-    lastActivity: "3h ago",
-    contextUsage: 0,
-    skills: ["JSDoc", "README Generation", "API Docs"],
-  },
-]
-
 const taskHistory = [
   { task: "Fixed null pointer in auth middleware", status: "success", time: "2m ago" },
   { task: "Resolved race condition in WebSocket handler", status: "success", time: "14m ago" },
@@ -114,6 +51,33 @@ const taskHistory = [
 
 export function AgentsSection() {
   const [selectedAgent, setSelectedAgent] = React.useState<Agent | null>(null)
+  const [agents, setAgents] = React.useState<Agent[]>([])
+  const [isLoading, setIsLoading] = React.useState(true)
+
+  React.useEffect(() => {
+    fetch('/api/system')
+      .then(res => res.json())
+      .then(data => {
+        if (data.agentActive) {
+          setAgents([{
+            id: "1",
+            name: "PhaseZero Core Agent",
+            role: "Multi-tier autonomous agent core",
+            status: "active",
+            permissions: "Admin/All",
+            integrations: ["Local FS", "CLI", "Web"],
+            tasksCompleted: 0,
+            lastActivity: "Just now",
+            contextUsage: 12, // placeholder for now
+            skills: data.skills?.map((s: any) => s.name) || [],
+          }])
+        } else {
+          setAgents([])
+        }
+        setIsLoading(false)
+      })
+      .catch(console.error)
+  }, [])
 
   if (selectedAgent) {
     return <AgentDetail agent={selectedAgent} onBack={() => setSelectedAgent(null)} />
@@ -152,13 +116,12 @@ export function AgentsSection() {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span
-                    className={`status-dot ${
-                      agent.status === "active"
-                        ? "status-dot-active"
-                        : agent.status === "idle"
+                    className={`status-dot ${agent.status === "active"
+                      ? "status-dot-active"
+                      : agent.status === "idle"
                         ? "status-dot-idle"
                         : "status-dot-error"
-                    }`}
+                      }`}
                   />
                   <span className="text-xs capitalize text-muted-foreground">{agent.status}</span>
                 </div>
@@ -278,13 +241,12 @@ function AgentDetail({ agent, onBack }: { agent: Agent; onBack: () => void }) {
               {taskHistory.map((task, i) => (
                 <div key={i} className="flex items-start gap-3 rounded-lg border bg-secondary/30 p-3">
                   <span
-                    className={`mt-1 status-dot ${
-                      task.status === "success"
-                        ? "status-dot-active"
-                        : task.status === "warning"
+                    className={`mt-1 status-dot ${task.status === "success"
+                      ? "status-dot-active"
+                      : task.status === "warning"
                         ? "status-dot-idle"
                         : "status-dot-error"
-                    }`}
+                      }`}
                   />
                   <div className="flex flex-1 items-center justify-between">
                     <span className="text-sm text-foreground">{task.task}</span>
@@ -334,7 +296,7 @@ function AgentDetail({ agent, onBack }: { agent: Agent; onBack: () => void }) {
               <Card>
                 <CardContent className="p-4">
                   <pre className="max-h-64 overflow-auto rounded-lg bg-secondary p-4 font-mono text-xs text-muted-foreground">
-{`[2026-02-19 14:32:01] INFO  Agent initialized
+                    {`[2026-02-19 14:32:01] INFO  Agent initialized
 [2026-02-19 14:32:02] INFO  Connected to GitHub: devcontrol/main-app
 [2026-02-19 14:32:05] INFO  Scanning open issues...
 [2026-02-19 14:32:12] INFO  Found 3 actionable issues

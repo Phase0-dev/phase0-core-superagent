@@ -20,18 +20,13 @@ import {
   IconCheck,
   IconSparkles,
   IconAdjustments,
+  IconBolt,
+  IconShield,
+  IconPuzzle,
 } from "@tabler/icons-react"
 
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import {
   Tooltip,
   TooltipContent,
@@ -42,25 +37,11 @@ import { cn } from "@/lib/utils"
 
 type ChatMode = "general" | "code" | "debug" | "architect"
 
-interface ModelOption {
-  id: string
-  name: string
-  provider: string
-  description: string
-}
-
-const models: ModelOption[] = [
-  { id: "openai/gpt-4o-mini", name: "GPT-4o Mini", provider: "OpenAI", description: "Fast and efficient" },
-  { id: "openai/gpt-4o", name: "GPT-4o", provider: "OpenAI", description: "Balanced performance" },
-  { id: "anthropic/claude-sonnet-4-20250514", name: "Claude Sonnet 4", provider: "Anthropic", description: "Strong reasoning" },
-  { id: "anthropic/claude-haiku-3.5-20241022", name: "Claude Haiku 3.5", provider: "Anthropic", description: "Fast responses" },
-]
-
 const modes: { id: ChatMode; label: string; icon: React.ElementType; description: string }[] = [
-  { id: "general", label: "General", icon: IconSparkles, description: "General-purpose assistant" },
-  { id: "code", label: "Code", icon: IconCode, description: "Code writing and review" },
-  { id: "debug", label: "Debug", icon: IconBug, description: "Debugging with reasoning" },
-  { id: "architect", label: "Architect", icon: IconBuildingArch, description: "System design with reasoning" },
+  { id: "general", label: "General", icon: IconSparkles, description: "Full agent — auto-detect complexity tier" },
+  { id: "code", label: "Code", icon: IconCode, description: "Code writing, review, and optimization" },
+  { id: "debug", label: "Debug", icon: IconBug, description: "Systematic debugging with analysis" },
+  { id: "architect", label: "Architect", icon: IconBuildingArch, description: "System design and architecture" },
 ]
 
 function getUIMessageText(msg: UIMessage): string {
@@ -73,10 +54,7 @@ function getUIMessageText(msg: UIMessage): string {
 
 function getReasoningParts(msg: UIMessage) {
   if (!msg.parts || !Array.isArray(msg.parts)) return []
-  return msg.parts.filter(
-    (p): p is { type: "reasoning"; reasoning: string; details: Array<{ type: "text"; text: string }> } =>
-      p.type === "reasoning"
-  )
+  return msg.parts.filter(p => p.type === "reasoning") as any[]
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -179,6 +157,13 @@ function MessageContent({ text }: { text: string }) {
               </h3>
             )
           }
+          if (line.startsWith("#### ")) {
+            return (
+              <h4 key={`${i}-${j}`} className="mb-1 mt-2 text-sm font-medium text-foreground first:mt-0">
+                {line.slice(5)}
+              </h4>
+            )
+          }
           if (line.startsWith("- ") || line.startsWith("* ")) {
             return (
               <div key={`${i}-${j}`} className="flex gap-2 py-0.5 pl-2">
@@ -205,6 +190,9 @@ function MessageContent({ text }: { text: string }) {
               </blockquote>
             )
           }
+          if (line.startsWith("---") || line.startsWith("***")) {
+            return <hr key={`${i}-${j}`} className="my-3 border-border" />
+          }
           if (line.trim() === "") {
             return <div key={`${i}-${j}`} className="h-2" />
           }
@@ -220,24 +208,31 @@ function MessageContent({ text }: { text: string }) {
 }
 
 function renderInlineCode(text: string) {
-  const parts = text.split(/(`[^`]+`)/)
+  const parts = text.split(/(`[^`]+`)/);
   return parts.map((part, i) => {
     if (part.startsWith("`") && part.endsWith("`")) {
       return (
         <code key={i} className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
           {part.slice(1, -1)}
         </code>
-      )
+      );
     }
     // Handle bold
-    const boldParts = part.split(/(\*\*[^*]+\*\*)/)
+    const boldParts = part.split(/(\*\*[^*]+\*\*)/);
     return boldParts.map((bp, j) => {
       if (bp.startsWith("**") && bp.endsWith("**")) {
-        return <strong key={`${i}-${j}`}>{bp.slice(2, -2)}</strong>
+        return <strong key={`${i}-${j}`}>{bp.slice(2, -2)}</strong>;
       }
-      return <React.Fragment key={`${i}-${j}`}>{bp}</React.Fragment>
-    })
-  })
+      // Handle italic
+      const italicParts = bp.split(/(\*[^*]+\*)/);
+      return italicParts.map((ip, k) => {
+        if (ip.startsWith("*") && ip.endsWith("*") && !ip.startsWith("**")) {
+          return <em key={`${i}-${j}-${k}`}>{ip.slice(1, -1)}</em>;
+        }
+        return <React.Fragment key={`${i}-${j}-${k}`}>{ip}</React.Fragment>;
+      });
+    });
+  });
 }
 
 function ChatMessage({ message, isStreaming }: { message: UIMessage; isStreaming: boolean }) {
@@ -280,37 +275,29 @@ function ChatMessage({ message, isStreaming }: { message: UIMessage; isStreaming
 }
 
 const suggestions = [
-  "Review my React component for performance issues",
-  "Design a microservices architecture for an e-commerce platform",
-  "Help me debug a memory leak in Node.js",
-  "Write a custom React hook for infinite scrolling",
+  "Analyze my project structure and suggest improvements",
+  "What skills and tools are available?",
+  "Help me debug an issue in my code",
+  "Create a plan for implementing a new feature",
 ]
 
 export function ChatSection() {
   const [input, setInput] = React.useState("")
-  const [selectedModel, setSelectedModel] = React.useState("openai/gpt-4o-mini")
   const [selectedMode, setSelectedMode] = React.useState<ChatMode>("general")
   const [showConfig, setShowConfig] = React.useState(false)
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
 
-  const transport = React.useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: "/api/chat",
-        prepareSendMessagesRequest: ({ id, messages }) => ({
-          body: {
-            messages,
-            id,
-            model: selectedModel,
-            mode: selectedMode,
-          },
-        }),
-      }),
-    [selectedModel, selectedMode]
-  )
+  const transport = React.useMemo(() => {
+    return new DefaultChatTransport({
+      url: "/api/chat",
+      body: { mode: selectedMode }
+    } as any)
+  }, [selectedMode])
 
-  const { messages, sendMessage, status, setMessages } = useChat({ transport })
+  const { messages, sendMessage, status, setMessages } = useChat({
+    transport
+  } as any)
 
   const isLoading = status === "streaming" || status === "submitted"
 
@@ -324,7 +311,7 @@ export function ChatSection() {
   const handleSubmit = (text?: string) => {
     const msg = text || input.trim()
     if (!msg || isLoading) return
-    sendMessage({ text: msg })
+    sendMessage({ text: msg } as any)
     setInput("")
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto"
@@ -345,8 +332,6 @@ export function ChatSection() {
     ta.style.height = Math.min(ta.scrollHeight, 160) + "px"
   }
 
-  const currentModel = models.find((m) => m.id === selectedModel)
-
   return (
     <div className="flex h-full flex-col">
       {/* Header */}
@@ -356,9 +341,9 @@ export function ChatSection() {
             <IconRobot className="size-4 text-primary" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-foreground">DevControl AI</h2>
+            <h2 className="text-sm font-semibold text-foreground">PhaseZero Agent</h2>
             <p className="text-xs text-muted-foreground">
-              {currentModel?.name} -- {modes.find((m) => m.id === selectedMode)?.label} Mode
+              {modes.find((m) => m.id === selectedMode)?.label} Mode — Skills, Tools, Memory active
             </p>
           </div>
         </div>
@@ -376,7 +361,7 @@ export function ChatSection() {
                   <span className="hidden sm:inline">Configure</span>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Toggle model and mode settings</TooltipContent>
+              <TooltipContent>Toggle mode settings</TooltipContent>
             </Tooltip>
           </TooltipProvider>
           {messages.length > 0 && (
@@ -397,24 +382,6 @@ export function ChatSection() {
       {showConfig && (
         <div className="border-b border-border bg-muted/30 px-4 py-3 lg:px-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Model</label>
-              <Select value={selectedModel} onValueChange={setSelectedModel}>
-                <SelectTrigger className="h-9 w-[220px] bg-background text-sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {models.map((model) => (
-                    <SelectItem key={model.id} value={model.id}>
-                      <div className="flex items-center gap-2">
-                        <span>{model.name}</span>
-                        <span className="text-xs text-muted-foreground">({model.provider})</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-medium text-muted-foreground">Mode</label>
               <div className="flex gap-1">
@@ -441,12 +408,24 @@ export function ChatSection() {
                 ))}
               </div>
             </div>
-            {(selectedMode === "debug" || selectedMode === "architect") && (
-              <Badge variant="secondary" className="h-6 gap-1 self-end text-[10px]">
-                <IconBrain className="size-3" />
-                Thinking enabled
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary" className="h-6 gap-1 text-[10px]">
+                <IconPuzzle className="size-3" />
+                Skills active
               </Badge>
-            )}
+              <Badge variant="secondary" className="h-6 gap-1 text-[10px]">
+                <IconBolt className="size-3" />
+                Tools enabled
+              </Badge>
+              <Badge variant="secondary" className="h-6 gap-1 text-[10px]">
+                <IconBrain className="size-3" />
+                Memory on
+              </Badge>
+              <Badge variant="secondary" className="h-6 gap-1 text-[10px]">
+                <IconShield className="size-3" />
+                Policy enforced
+              </Badge>
+            </div>
           </div>
         </div>
       )}
@@ -459,10 +438,10 @@ export function ChatSection() {
               <IconRobot className="size-7 text-primary" />
             </div>
             <h3 className="mt-4 text-balance text-center text-lg font-semibold text-foreground">
-              How can I help you today?
+              PhaseZero Agent Ready
             </h3>
             <p className="mt-1 text-balance text-center text-sm text-muted-foreground">
-              Ask me about code, debugging, architecture, or anything development-related.
+              Full agent capabilities: tiered execution, skills, tools, memory, and hooks.
             </p>
             <div className="mt-6 grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
               {suggestions.map((s, i) => (
@@ -490,7 +469,8 @@ export function ChatSection() {
                 <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                   <IconLoader2 className="size-4 animate-spin text-primary" />
                 </div>
-                <div className="flex items-center">
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs text-muted-foreground">Agent processing...</span>
                   <StreamingIndicator />
                 </div>
               </div>
@@ -512,10 +492,10 @@ export function ChatSection() {
                 selectedMode === "code"
                   ? "Describe the code you need..."
                   : selectedMode === "debug"
-                  ? "Paste your error or describe the bug..."
-                  : selectedMode === "architect"
-                  ? "Describe the system you want to design..."
-                  : "Ask DevControl AI anything..."
+                    ? "Paste your error or describe the bug..."
+                    : selectedMode === "architect"
+                      ? "Describe the system you want to design..."
+                      : "Ask PhaseZero anything..."
               }
               rows={1}
               disabled={isLoading}
@@ -534,8 +514,7 @@ export function ChatSection() {
         </div>
         <div className="mx-auto mt-2 flex max-w-4xl items-center justify-between">
           <p className="text-[10px] text-muted-foreground">
-            {currentModel?.name} -- {modes.find((m) => m.id === selectedMode)?.label} Mode
-            {(selectedMode === "debug" || selectedMode === "architect") && " -- Thinking enabled"}
+            {modes.find((m) => m.id === selectedMode)?.label} Mode — Tier routing: auto
           </p>
           <p className="text-[10px] text-muted-foreground">
             Shift+Enter for new line

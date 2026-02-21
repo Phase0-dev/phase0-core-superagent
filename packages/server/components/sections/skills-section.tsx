@@ -49,47 +49,37 @@ interface Skill {
   hasUpdate: boolean
 }
 
-const skills: Skill[] = [
-  {
-    id: "1", name: "Code Analysis", version: "2.4.1", description: "Deep static analysis with AST parsing and pattern detection",
-    permissions: ["Read Code", "Read Config"], usageCount: 1243, enabled: true, category: "Analysis", hasUpdate: false,
-  },
-  {
-    id: "2", name: "Test Generation", version: "1.8.0", description: "Automatic unit and integration test generation",
-    permissions: ["Read Code", "Write Code"], usageCount: 892, enabled: true, category: "Testing", hasUpdate: true,
-  },
-  {
-    id: "3", name: "Git Operations", version: "3.1.2", description: "Branch management, commit, push, and PR operations",
-    permissions: ["Read Code", "Write Code", "Git Access"], usageCount: 2341, enabled: true, category: "DevOps", hasUpdate: false,
-  },
-  {
-    id: "4", name: "CI/CD Pipeline", version: "1.2.0", description: "Build, test, and deployment pipeline management",
-    permissions: ["Read Config", "Write Config", "Deploy"], usageCount: 567, enabled: true, category: "DevOps", hasUpdate: false,
-  },
-  {
-    id: "5", name: "Security Scan", version: "2.0.3", description: "CVE detection, dependency audit, and SAST scanning",
-    permissions: ["Read Code", "Read Config", "Network"], usageCount: 234, enabled: false, category: "Security", hasUpdate: true,
-  },
-  {
-    id: "6", name: "Documentation", version: "1.5.0", description: "Auto-generate JSDoc, README, and API documentation",
-    permissions: ["Read Code", "Write Code"], usageCount: 456, enabled: true, category: "Writing", hasUpdate: false,
-  },
-  {
-    id: "7", name: "Refactor Engine", version: "2.1.0", description: "Automated code refactoring with complexity reduction",
-    permissions: ["Read Code", "Write Code"], usageCount: 678, enabled: true, category: "Analysis", hasUpdate: false,
-  },
-  {
-    id: "8", name: "Environment Manager", version: "1.0.2", description: "Environment variable and secret management",
-    permissions: ["Read Config", "Write Config", "Secrets"], usageCount: 123, enabled: true, category: "DevOps", hasUpdate: true,
-  },
-]
-
-const categories = ["All", "Analysis", "Testing", "DevOps", "Security", "Writing"]
+const categories = ["All", "Analysis", "Testing", "Devops", "Local", "Web", "General"]
 
 export function SkillsSection() {
   const [search, setSearch] = React.useState("")
   const [category, setCategory] = React.useState("All")
   const [selectedSkill, setSelectedSkill] = React.useState<Skill | null>(null)
+  const [skills, setSkills] = React.useState<Skill[]>([])
+  const [isLoading, setIsLoading] = React.useState(true)
+
+  React.useEffect(() => {
+    fetch('/api/system')
+      .then(res => res.json())
+      .then(data => {
+        if (data.skills) {
+          const loadedSkills = data.skills.map((s: any) => ({
+            id: s.id,
+            name: s.name,
+            version: "1.0.0",
+            description: s.description || "Core system skill.",
+            permissions: ["Read File", "Execute"], // Defaults for display
+            usageCount: 0,
+            enabled: true,
+            category: "General",
+            hasUpdate: false
+          }))
+          setSkills(loadedSkills)
+        }
+        setIsLoading(false)
+      })
+      .catch(console.error)
+  }, [])
 
   const filtered = skills.filter((s) => {
     const matchSearch = s.name.toLowerCase().includes(search.toLowerCase())
@@ -241,7 +231,7 @@ function SkillDetail({ skill, onBack }: { skill: Skill; onBack: () => void }) {
                   <p className="text-sm text-muted-foreground">{skill.description}</p>
                   <h4 className="mt-4 text-sm font-medium text-foreground">Usage</h4>
                   <pre className="rounded-lg bg-secondary p-3 font-mono text-xs text-muted-foreground">
-{`// This skill is automatically invoked by agents
+                    {`// This skill is automatically invoked by agents
 // with the appropriate permissions.
 agent.useSkill("${skill.name.toLowerCase().replace(/ /g, "-")}")`}
                   </pre>

@@ -20,6 +20,18 @@ export type { ExecutionTier } from "./agent/controller/complexity-router.js";
 export { loadSkillDescriptors } from "./skills/registry/loader.js";
 export { runBootstrapCycle } from "./agent/bootstrap.js";
 
+// Execution Gateway
+export { executeUserRequest } from "./agent/execution/gateway.js";
+export type { ExecutionRequest, ExecutionResponse, ExecutionErrorCode } from "./agent/execution/gateway.js";
+
+// Runtime Orchestrator (bootstrap)
+export { bootstrapRuntime } from "./agent/execution/orchestrator.js";
+export type { RuntimeContext, BootstrapDiagnostic } from "./agent/execution/orchestrator.js";
+
+// Conversational (lightweight direct chat)
+export { runConversational } from "./agent/conversational.js";
+export type { ConversationalResult } from "./agent/conversational.js";
+
 // LLM Provider System
 export { OpenAIProvider } from "./llm/openai.js";
 export { OllamaProvider } from "./llm/ollama.js";
