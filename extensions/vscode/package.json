@@ -1,0 +1,40 @@
+{
+  "name": "phasezero",
+  "displayName": "PhaseZero",
+  "description": "Connect to PhaseZero local server for in-editor AI interaction",
+  "version": "0.1.0",
+  "publisher": "phasezero",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "phasezero.sendSelectionToAgent",
+        "title": "PhaseZero: Send selection to agent"
+      }
+    ],
+    "configuration": {
+      "title": "PhaseZero",
+      "properties": {
+        "phasezero.port": {
+          "type": "number",
+          "default": 38789,
+          "description": "Port of the local PhaseZero server"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p .",
+    "watch": "tsc -p . -w"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.74.0",
+    "typescript": "^5.3.0"
+  }
+}

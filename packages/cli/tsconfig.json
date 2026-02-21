@@ -1,0 +1,27 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "outDir": "dist",
+        "rootDir": "src",
+        "baseUrl": ".",
+        "paths": {
+            "@phasezero/core": [
+                "../core/src"
+            ],
+            "@phasezero/server": [
+                "../server/server.ts"
+            ]
+        }
+    },
+    "references": [
+        {
+            "path": "../core"
+        },
+        {
+            "path": "../server/tsconfig.server.json"
+        }
+    ],
+    "include": [
+        "src/**/*"
+    ]
+}

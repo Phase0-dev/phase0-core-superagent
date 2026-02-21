@@ -1,0 +1,16 @@
+{
+    "name": "@phasezero/core",
+    "version": "0.2.0",
+    "type": "module",
+    "main": "dist/index.js",
+    "types": "dist/index.d.ts",
+    "exports": {
+        ".": "./dist/index.js",
+        "./config": "./dist/config/io.js",
+        "./agent": "./dist/agent/runtime/loop.js",
+        "./skills": "./dist/skills/loader.js"
+    },
+    "dependencies": {
+        "zod": "^3.22.4"
+    }
+}

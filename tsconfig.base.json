@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": [
+      "ESNext",
+      "DOM"
+    ],
+    "declaration": true,
+    "sourceMap": true,
+    "composite": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "baseUrl": ".",
+    "paths": {
+      "@phasezero/core": [
+        "packages/core/src"
+      ],
+      "@phasezero/server": [
+        "packages/server/src"
+      ],
+      "@phasezero/cli": [
+        "packages/cli/src"
+      ]
+    }
+  }
+}

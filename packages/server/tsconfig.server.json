@@ -1,0 +1,24 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "noEmit": false,
+        "outDir": "dist",
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "target": "ES2022",
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+        "declaration": true,
+        "composite": true
+    },
+    "include": [
+        "server.ts",
+        "lib/**/*"
+    ],
+    "exclude": [
+        "app",
+        "components",
+        "node_modules",
+        ".next"
+    ]
+}

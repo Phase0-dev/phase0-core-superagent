@@ -1,0 +1,1 @@
+{"version":3,"file":"link-repo.js","sourceRoot":"","sources":["../../src/github/link-repo.ts"],"names":[],"mappings":"AAMA,MAAM,UAAU,aAAa,CAAC,MAAuB,EAAE,OAAe;IACpE,OAAO,EAAE,GAAG,MAAM,EAAE,UAAU,EAAE,OAAO,CAAC,IAAI,EAAE,EAAE,CAAC;AACnD,CAAC;AAED,MAAM,UAAU,aAAa,CAAC,MAAuB;IACnD,OAAO,MAAM,CAAC,UAAU,IAAI,EAAE,CAAC;AACjC,CAAC"}
