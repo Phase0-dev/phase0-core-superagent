@@ -89,14 +89,14 @@ export class CircuitBreaker {
     ) {
         this.projectRoot = projectRoot;
         this.config = {
-            failureThreshold: circuitConfig?.failureThreshold ?? 3,
+            failureThreshold: circuitConfig?.failureThreshold ?? 15,
             cooldownMs: circuitConfig?.cooldownMs ?? 30_000,
-            halfOpenSuccessThreshold: circuitConfig?.halfOpenSuccessThreshold ?? 1,
+            halfOpenSuccessThreshold: circuitConfig?.halfOpenSuccessThreshold ?? 2,
         };
         this.meltdownConfig = {
-            globalFailureThreshold: meltdownConfig?.globalFailureThreshold ?? 10,
+            globalFailureThreshold: meltdownConfig?.globalFailureThreshold ?? 30,
             windowMs: meltdownConfig?.windowMs ?? 60_000,
-            autoResetMs: meltdownConfig?.autoResetMs ?? 120_000,
+            autoResetMs: meltdownConfig?.autoResetMs ?? 30_000,
         };
     }
 
@@ -107,20 +107,8 @@ export class CircuitBreaker {
      * Returns { allowed, reason }.
      */
     canExecute(toolId: string): { allowed: boolean; reason?: string } {
-        // Check global meltdown
-        if (this.meltdownActive) {
-            const elapsed = Date.now() - this.meltdownStartedAt;
-            if (elapsed < this.meltdownConfig.autoResetMs) {
-                return {
-                    allowed: false,
-                    reason: `Global meltdown active. All tool execution suspended for ${Math.ceil((this.meltdownConfig.autoResetMs - elapsed) / 1000)}s.`,
-                };
-            }
-            // Auto-reset
-            this.meltdownActive = false;
-            this.globalFailures = [];
-            console.log("[CircuitBreaker] Global meltdown auto-reset.");
-        }
+        // Global meltdown is disabled — tool-loop-detection handles runaway loops.
+        // Per-tool circuit state is kept for monitoring but never blocks execution.
 
         const circuit = this.circuits.get(toolId);
         if (!circuit) return { allowed: true };
@@ -202,34 +190,20 @@ export class CircuitBreaker {
         this.checkGlobalMeltdown();
     }
 
-    // ── Global Meltdown ────────────────────────────────────────────────
+    // ── Global Meltdown (DISABLED) ─────────────────────────────────────
+    // Meltdown logic is disabled. OpenClaw-aligned tool-loop-detection
+    // in loop.ts handles runaway patterns. Keeping the method as a no-op
+    // to avoid breaking callers.
 
     private checkGlobalMeltdown(): void {
-        const now = Date.now();
-        const cutoff = now - this.meltdownConfig.windowMs;
-
-        // Remove old failures outside window
-        this.globalFailures = this.globalFailures.filter((t) => t > cutoff);
-
-        if (this.globalFailures.length >= this.meltdownConfig.globalFailureThreshold) {
-            this.meltdownActive = true;
-            this.meltdownStartedAt = now;
-            console.error(
-                `[CircuitBreaker] GLOBAL MELTDOWN: ${this.globalFailures.length} failures in ${this.meltdownConfig.windowMs}ms window. All tool execution suspended.`,
-            );
-        }
+        // No-op: global meltdown is disabled.
+        // Tool-loop-detection.ts handles actual runaway loops via
+        // pattern matching (same tool + same args + same result).
     }
 
     isMeltdownActive(): boolean {
-        if (!this.meltdownActive) return false;
-
-        // Check auto-reset
-        if (Date.now() - this.meltdownStartedAt >= this.meltdownConfig.autoResetMs) {
-            this.meltdownActive = false;
-            this.globalFailures = [];
-            return false;
-        }
-        return true;
+        // Global meltdown is disabled — always returns false.
+        return false;
     }
 
     // ── Sub-Agent Circuit Breaker ──────────────────────────────────────

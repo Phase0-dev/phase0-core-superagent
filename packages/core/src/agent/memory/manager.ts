@@ -1,13 +1,16 @@
 /**
- * Advanced Memory Manager — QMD-equivalent orchestrator.
+ * Advanced Memory Manager — orchestrates multi-scope memory.
  *
- * Exceeds OpenClaw's memory system:
+ * ARCHITECTURAL FIX: VectorStore and EmbeddingCache are now optional.
+ * When no LLM embedding provider is available, the system gracefully
+ * degrades to keyword-based search over JSON files. This removes the
+ * hard dependency on vector infrastructure that Crush doesn't use.
+ *
+ * Features:
  *   - 4 scope segments: session / long-term / tool-result / sub-agent
- *   - Hybrid retrieval: vector + keyword + recency + anchor boost
+ *   - Hybrid retrieval: vector (optional) + keyword + recency
  *   - Token-budget-aware injection with configurable hard caps
- *   - Deduplication before context injection
- *   - Persistent embedding cache with hash-based keys
- *   - Policy-controlled writes via PolicyEngine
+ *   - Persistent embedding cache (when vector store enabled)
  *   - Memory write auditing to persistent registry
  */
 
@@ -93,8 +96,8 @@ export async function readMemoryWriteLog(
 // ─── Memory Manager ──────────────────────────────────────────────────────────
 
 export class MemoryManager {
-    private vectorStore: VectorStore;
-    private embeddingCache: EmbeddingCache;
+    private vectorStore: VectorStore | null;
+    private embeddingCache: EmbeddingCache | null;
     private projectRoot: string;
     private llmProvider?: LLMProvider;
     private isInitialized = false;
@@ -109,8 +112,16 @@ export class MemoryManager {
         this.llmProvider = llmProvider;
         this.maxInjectionPct = maxInjectionPct;
         const memoryDir = path.join(projectRoot, ".phasezero", "memory");
-        this.vectorStore = new LocalVectorStore(path.join(memoryDir, "vectors.json"));
-        this.embeddingCache = new EmbeddingCache(path.join(memoryDir, "cache"));
+
+        // Vector store + embedding cache are optional — only created when
+        // an LLM provider with embedding support is available.
+        if (llmProvider) {
+            this.vectorStore = new LocalVectorStore(path.join(memoryDir, "vectors.json"));
+            this.embeddingCache = new EmbeddingCache(path.join(memoryDir, "cache"));
+        } else {
+            this.vectorStore = null;
+            this.embeddingCache = null;
+        }
     }
 
     async initialize(): Promise<void> {
@@ -119,14 +130,16 @@ export class MemoryManager {
         if (this.vectorStore instanceof LocalVectorStore) {
             await this.vectorStore.load();
         }
-        await this.embeddingCache.load();
+        if (this.embeddingCache) {
+            await this.embeddingCache.load();
+        }
         this.isInitialized = true;
     }
 
     // ── Embedding ────────────────────────────────────────────────────────
 
     private async embed(text: string, model?: string): Promise<number[] | null> {
-        if (!this.llmProvider) return null;
+        if (!this.llmProvider || !this.embeddingCache) return null;
         const modelName = model || "default";
 
         // Deterministic re-embedding guard: check cache first
@@ -162,19 +175,21 @@ export class MemoryManager {
         // 1. Write to structured JSON (source of truth)
         await writeLongTerm(this.projectRoot, { id, content, type, tags, anchor });
 
-        // 2. Vectorize and index with scope
-        const vector = await this.embed(content);
-        if (vector) {
-            const entry: VectorEntry = {
-                id,
-                vector,
-                content,
-                scope,
-                anchor,
-                createdAt: Date.now(),
-                metadata: { type, tags, anchor, scope },
-            };
-            await this.vectorStore.add([entry]);
+        // 2. Vectorize and index with scope (only if vector store available)
+        if (this.vectorStore) {
+            const vector = await this.embed(content);
+            if (vector) {
+                const entry: VectorEntry = {
+                    id,
+                    vector,
+                    content,
+                    scope,
+                    anchor,
+                    createdAt: Date.now(),
+                    metadata: { type, tags, anchor, scope },
+                };
+                await this.vectorStore.add([entry]);
+            }
         }
 
         // 3. Audit log
@@ -225,10 +240,10 @@ export class MemoryManager {
         anchorFilter?: string,
     ): Promise<Array<MemoryEntry & { score: number; scope?: MemoryScope }>> {
         await this.initialize();
-        const vector = await this.embed(query);
+        const vector = this.vectorStore ? await this.embed(query) : null;
 
-        if (!vector) {
-            // Fallback: keyword search
+        if (!vector || !this.vectorStore) {
+            // Keyword-based fallback (always works, no vector store needed)
             const all = await readLongTerm(this.projectRoot);
             const lowerQ = query.toLowerCase();
             return all.entries
@@ -337,7 +352,7 @@ export class MemoryManager {
 
     async delete(id: string): Promise<boolean> {
         await this.initialize();
-        const vectorDeleted = await this.vectorStore.delete?.(id);
+        const vectorDeleted = this.vectorStore ? await this.vectorStore.delete?.(id) : false;
         const jsonDeleted = await deleteLongTerm(this.projectRoot, id);
         return !!(vectorDeleted || jsonDeleted);
     }
@@ -370,7 +385,7 @@ export class MemoryManager {
         scopeCounts: Record<string, number>;
     }> {
         await this.initialize();
-        const total = this.vectorStore.count?.() ?? 0;
+        const total = this.vectorStore?.count?.() ?? 0;
         const scopes: Record<string, number> = {};
 
         if (this.vectorStore instanceof LocalVectorStore) {

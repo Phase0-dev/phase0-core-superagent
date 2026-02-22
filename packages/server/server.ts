@@ -3,6 +3,7 @@ import { parse } from "node:url";
 import next from "next";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execSync } from "node:child_process";
 import type { RuntimeContext, BootstrapDiagnostic } from "@phasezero/core";
 import {
     PhaseZeroConfig,
@@ -21,8 +22,45 @@ function getDirname() {
     }
 }
 
+/** Automatically kills any zombie process bound to the required port. */
+function freePort(port: number) {
+    console.log(`[PhaseZero] Checking if port ${port} is in use...`);
+    try {
+        if (process.platform === 'win32') {
+            const output = execSync(`netstat -ano`).toString();
+            let killed = false;
+            for (const line of output.split(/\r?\n/)) {
+                const parts = line.trim().split(/\s+/);
+                // TCP    0.0.0.0:38789      0.0.0.0:0      LISTENING       1128
+                if (parts.length >= 5 && parts[1].endsWith(`:${port}`)) {
+                    const pid = parts[parts.length - 1];
+                    if (pid && pid !== '0' && !isNaN(Number(pid))) {
+                        console.log(`[PhaseZero] Terminating Node process tree (PID: ${pid}) holding port ${port}...`);
+                        try {
+                            execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore' });
+                            killed = true;
+                        } catch (e) {
+                            // Ignored if already killed
+                        }
+                    }
+                }
+            }
+            if (killed) console.log(`[PhaseZero] Port ${port} successfully cleared.`);
+        } else {
+            execSync(`lsof -t -i:${port} | xargs kill -9 > /dev/null 2>&1`, { stdio: 'ignore' });
+            console.log(`[PhaseZero] Port ${port} successfully cleared.`);
+        }
+    } catch (e) {
+        // Ignored. Port is likely completely free, or we don't have permission.
+    }
+}
+
 export async function startServer(config: PhaseZeroConfig & { projectRoot?: string }): Promise<void> {
     const dev = process.env.NODE_ENV !== "production";
+    const port = config.server?.port || 38789;
+
+    // Free the port to prevent EADDRINUSE errors from dangling past sessions
+    freePort(port);
 
     // Package root is parent of 'dist' (where this file lives when compiled)
     const packageDir = path.resolve(getDirname(), "..");
@@ -88,9 +126,7 @@ export async function startServer(config: PhaseZeroConfig & { projectRoot?: stri
 
     await app.prepare();
 
-    const port = config.server?.port || 3000;
-
-    createServer((req, res) => {
+    const server = createServer((req, res) => {
         const parsedUrl = parse(req.url!, true);
         const { pathname } = parsedUrl;
 
@@ -191,12 +227,26 @@ export async function startServer(config: PhaseZeroConfig & { projectRoot?: stri
 
         handle(req, res, parsedUrl);
     }).listen(port, () => {
-        console.log(`\n🚀 PhaseZero Dashboard ready on http://localhost:${port}`);
-        console.log(`📡 Connected to project: ${projectRoot}`);
+        console.log(`\nPhaseZero Dashboard ready on http://localhost:${port}`);
+        console.log(`Connected to project: ${projectRoot}`);
         if (runtimeContext) {
             const memOk = runtimeContext.diagnostics.filter((d: BootstrapDiagnostic) => d.subsystem === 'memory' && d.status === 'ok').length > 0;
-            console.log(`🧠 Runtime: ${runtimeContext.skills.size} skills | ${runtimeContext.hooks.length} hooks | Memory: ${memOk ? 'OK' : 'Degraded'}`);
+            console.log(`Runtime: ${runtimeContext.skills.size} skills | ${runtimeContext.hooks.length} hooks | Memory: ${memOk ? 'OK' : 'Degraded'}`);
         }
         console.log();
     });
+
+    // Graceful shutdown
+    const cleanup = () => {
+        console.log("\n[PhaseZero] Shutting down dashboard server...");
+        server.close(() => {
+            process.exit(0);
+        });
+
+        // Force close after 2 seconds if still hanging
+        setTimeout(() => process.exit(0), 2000).unref();
+    };
+
+    process.on('SIGINT', cleanup);
+    process.on('SIGTERM', cleanup);
 }

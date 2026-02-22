@@ -15,7 +15,7 @@ import type { LLMProvider, ChatMessage, ChatCompletion, InitialLLMConfig } from 
 const DEFAULT_OLLAMA_BASE = "http://127.0.0.1:11434/v1";
 const DEFAULT_MODEL = "qwen2.5-coder:7b";
 const DEFAULT_EMBEDDING_MODEL = "nomic-embed-text";
-const DEFAULT_TIMEOUT = 120_000; // 2 min for large local models
+const DEFAULT_TIMEOUT = 600_000; // 10 min for large local models
 
 /**
  * Walk an Error's `cause` chain to find a nested error with the given `code`.

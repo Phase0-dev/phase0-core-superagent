@@ -6,6 +6,12 @@ import { MemoryManager } from "../../agent/memory/manager.js";
  * Allows the agent to persistently store and retrieve information.
  */
 
+/** Get the memory manager — prefer the shared one from runtime, fall back to creating a new one. */
+function getMemoryManager(args: SkillRunArgs): MemoryManager {
+    if (args.memoryManager) return args.memoryManager;
+    return new MemoryManager(args.projectRoot, args.llmProvider);
+}
+
 export const memoryStore: SkillDescriptor = {
     id: "memory_store",
     name: "Store Memory",
@@ -31,24 +37,21 @@ export const memoryStore: SkillDescriptor = {
         },
         required: ["content"],
     },
-    run: async ({ projectRoot, options, llmProvider }) => {
-        const content = options?.content as string;
-        const tagsRaw = (options?.tags as string) || "";
-        const type = (options?.type as any) || "fact";
+    run: async (args) => {
+        const content = args.options?.content as string;
+        const tagsRaw = (args.options?.tags as string) || "";
+        const type = (args.options?.type as any) || "fact";
         const tags = tagsRaw.split(",").map((t) => t.trim()).filter((t) => t);
 
-        // Initialize manager
-        const memory = new MemoryManager(projectRoot, llmProvider);
+        const memory = getMemoryManager(args);
         await memory.initialize();
 
-        // Store
         const id = await memory.store(content, tags, type);
 
         return {
             ok: true,
             output: `Memory stored successfully. ID: ${id}`,
             usage: {
-                // Estimate?
                 tokens: 0,
             }
         };
@@ -75,11 +78,11 @@ export const memorySearch: SkillDescriptor = {
         },
         required: ["query"],
     },
-    run: async ({ projectRoot, options, llmProvider }) => {
-        const query = options?.query as string;
-        const limit = Number(options?.limit || 5);
+    run: async (args) => {
+        const query = args.options?.query as string;
+        const limit = Number(args.options?.limit || 5);
 
-        const memory = new MemoryManager(projectRoot, llmProvider);
+        const memory = getMemoryManager(args);
         await memory.initialize();
 
         const results = await memory.search(query, limit);
@@ -118,9 +121,10 @@ export const memoryForget: SkillDescriptor = {
         },
         required: ["id"],
     },
-    run: async ({ projectRoot, options, llmProvider }) => {
-        const id = options?.id as string;
-        const memory = new MemoryManager(projectRoot, llmProvider);
+    run: async (args) => {
+        const id = args.options?.id as string;
+        const memory = getMemoryManager(args);
+        await memory.initialize();
         const success = await memory.delete(id);
 
         return {
@@ -131,3 +135,4 @@ export const memoryForget: SkillDescriptor = {
 };
 
 export const memoryTools = [memoryStore, memorySearch, memoryForget];
+

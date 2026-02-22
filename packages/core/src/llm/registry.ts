@@ -9,6 +9,7 @@ import { OpenAIProvider } from "./openai.js";
 import { OllamaProvider } from "./ollama.js";
 import { GoogleProvider } from "./google.js";
 import { HuggingFaceProvider } from "./huggingface.js";
+import { AnthropicProvider } from "./anthropic.js";
 
 // ────────────────────────────────────────────
 // Types
@@ -92,29 +93,49 @@ const ANTHROPIC_PRESET: ProviderPreset = {
     id: "anthropic",
     name: "Anthropic",
     description: "Claude 3.5 Sonnet, Claude 3 Opus, Haiku via Anthropic API",
-    apiType: "openai-compatible",
+    apiType: "anthropic-messages",
     defaultBaseUrl: "https://api.anthropic.com/v1",
     requiresApiKey: true,
     envApiKeyVar: "ANTHROPIC_API_KEY",
-    defaultModel: "claude-sonnet-4-20250514",
+    defaultModel: "claude-3-5-sonnet-latest",
     models: [
         {
-            id: "claude-sonnet-4-20250514", name: "Claude Sonnet 4", contextWindow: 200000, maxTokens: 8192,
+            id: "claude-3-5-sonnet-latest", name: "Claude 3.5 Sonnet (Latest)", contextWindow: 200000, maxTokens: 8192,
             reasoning: false, input: ["text", "image"],
             cost: { input: 3, output: 15 },
         },
         {
-            id: "claude-3-5-sonnet-20241022", name: "Claude 3.5 Sonnet", contextWindow: 200000, maxTokens: 8192,
+            id: "claude-3-5-haiku-latest", name: "Claude 3.5 Haiku (Latest)", contextWindow: 200000, maxTokens: 8192,
+            reasoning: false, input: ["text"],
+            cost: { input: 1, output: 5 },
+        },
+        {
+            id: "claude-3-5-sonnet-20241022", name: "Claude 3.5 Sonnet (2024-10-22)", contextWindow: 200000, maxTokens: 8192,
             reasoning: false, input: ["text", "image"],
             cost: { input: 3, output: 15 },
         },
         {
-            id: "claude-3-opus-20240229", name: "Claude 3 Opus", contextWindow: 200000, maxTokens: 4096,
+            id: "claude-3-5-sonnet-20240620", name: "Claude 3.5 Sonnet (Legacy, 2024-06-20)", contextWindow: 200000, maxTokens: 8192,
+            reasoning: false, input: ["text", "image"],
+            cost: { input: 3, output: 15 },
+        },
+        {
+            id: "claude-3-opus-latest", name: "Claude 3 Opus (Latest)", contextWindow: 200000, maxTokens: 4096,
             reasoning: false, input: ["text", "image"],
             cost: { input: 15, output: 75 },
         },
         {
-            id: "claude-3-haiku-20240307", name: "Claude 3 Haiku", contextWindow: 200000, maxTokens: 4096,
+            id: "claude-3-opus-20240229", name: "Claude 3 Opus (Legacy, 2024-02-29)", contextWindow: 200000, maxTokens: 4096,
+            reasoning: false, input: ["text", "image"],
+            cost: { input: 15, output: 75 },
+        },
+        {
+            id: "claude-3-sonnet-20240229", name: "Claude 3 Sonnet (Legacy, 2024-02-29)", contextWindow: 200000, maxTokens: 4096,
+            reasoning: false, input: ["text", "image"],
+            cost: { input: 3, output: 15 },
+        },
+        {
+            id: "claude-3-haiku-20240307", name: "Claude 3 Haiku (Legacy, 2024-03-07)", contextWindow: 200000, maxTokens: 4096,
             reasoning: false, input: ["text"],
             cost: { input: 0.25, output: 1.25 },
         },
@@ -375,7 +396,7 @@ export async function discoverGoogleModels(baseUrl: string, apiKey: string): Pro
         const apiBase = baseUrl.replace(/\/v1beta\/openai\/?$/, "").replace(/\/v1\/openai\/?$/, "");
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 5000);
-        
+
         // Try to validate API key by making a simple request
         const testUrl = `${apiBase}/v1beta/models?key=${apiKey}`;
         const response = await fetch(testUrl, {
@@ -464,7 +485,7 @@ export function createProviderFromPreset(
         return new OllamaProvider({
             baseUrl: overrides?.baseUrl || preset.defaultBaseUrl,
             model: overrides?.model || preset.defaultModel || "",
-            timeoutMs: overrides?.timeoutMs || 120_000,
+            timeoutMs: overrides?.timeoutMs || 600_000,
         });
     }
 
@@ -479,6 +500,15 @@ export function createProviderFromPreset(
 
     if (presetId === "google") {
         return new GoogleProvider({
+            apiKey,
+            baseUrl: overrides?.baseUrl || preset.defaultBaseUrl,
+            model: overrides?.model || preset.defaultModel || "",
+            timeoutMs: overrides?.timeoutMs || 60_000,
+        });
+    }
+
+    if (presetId === "anthropic") {
+        return new AnthropicProvider({
             apiKey,
             baseUrl: overrides?.baseUrl || preset.defaultBaseUrl,
             model: overrides?.model || preset.defaultModel || "",

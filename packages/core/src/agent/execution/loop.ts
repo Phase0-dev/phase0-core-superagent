@@ -121,7 +121,7 @@ export interface RunLoopResult {
 
 const DEFAULT_MAX_STEPS = 10;
 const DEFAULT_TOOL_TIMEOUT_MS = 60_000;
-const DEFAULT_RUN_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+const DEFAULT_RUN_TIMEOUT_MS = 60 * 60 * 1000; // 60 minutes for local model multi-step runs
 
 /** OpenClaw-aligned: max share of context window a single tool result may use. */
 const MAX_TOOL_RESULT_CONTEXT_SHARE = 0.3;
@@ -237,6 +237,11 @@ export async function runLoop(options: RunLoopOptions): Promise<RunLoopResult> {
 
   const memoCache = ctx?.memoCache ?? new ToolMemoCache(resolvedRoot);
   const circuitBreaker = ctx?.circuitBreaker ?? new CircuitBreaker(resolvedRoot);
+
+  // Reset circuit breaker state at the start of each new run.
+  // This prevents stale failures from prior requests from cascading
+  // into a meltdown on this run. Each request starts with a clean slate.
+  circuitBreaker.resetAll();
 
   // Policy Stage 1: Pre-decision prompt validation
   const policyResult = await policyEngine.preDecisionPolicy(prompt);

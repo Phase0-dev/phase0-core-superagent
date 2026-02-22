@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useChat } from "@ai-sdk/react"
-import { DefaultChatTransport } from "ai"
+import { TextStreamChatTransport } from "ai"
 import type { UIMessage } from "ai"
 import {
   IconSend,
@@ -289,8 +289,8 @@ export function ChatSection() {
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
 
   const transport = React.useMemo(() => {
-    return new DefaultChatTransport({
-      url: "/api/chat",
+    return new TextStreamChatTransport({
+      api: "/api/chat",
       body: { mode: selectedMode }
     } as any)
   }, [selectedMode])

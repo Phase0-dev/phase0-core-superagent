@@ -39,6 +39,8 @@ export interface SkillRunArgs {
   llmProvider?: import("../../llm/provider.js").LLMProvider;
   /** Execution depth (0 = top-level). Set by runtime for hierarchy control. */
   executionDepth?: number;
+  /** Shared memory manager from RuntimeContext. Memory tools should prefer this over creating a new one. */
+  memoryManager?: import("../../agent/memory/manager.js").MemoryManager;
 }
 
 export interface SkillResult {

@@ -18,7 +18,7 @@ import {
   GLOBAL_TEMPLATES,
   PROJECT_TEMPLATES,
   RUNTIME_TEMPLATES,
-  SKILL_TEMPLATES,
+  loadSkillTemplates,
 } from "./templates.js";
 
 const WORKSPACE_STATE_FILENAME = "workspace-state.json";
@@ -115,8 +115,9 @@ export async function ensureAgentWorkspace(params?: {
       await writeFileIfMissing(fullPath, content);
     }
 
-    // 3. Core skills
-    for (const [filename, content] of Object.entries(SKILL_TEMPLATES)) {
+    // 3. Core skills (loaded from .md files on disk, not string constants)
+    const skillTemplates = await loadSkillTemplates();
+    for (const [filename, content] of Object.entries(skillTemplates)) {
       const fullPath = path.join(phasezeroDir, filename);
       await fs.mkdir(path.dirname(fullPath), { recursive: true });
       await writeFileIfMissing(fullPath, content);
@@ -161,8 +162,9 @@ export async function ensureGlobalPhaseZero(): Promise<{
     await writeFileIfMissing(fullPath, content);
   }
 
-  // 3. Core skills
-  for (const [filename, content] of Object.entries(SKILL_TEMPLATES)) {
+  // 3. Core skills (loaded from .md files on disk, not string constants)
+  const skillTemplates = await loadSkillTemplates();
+  for (const [filename, content] of Object.entries(skillTemplates)) {
     const fullPath = path.join(globalDir, filename);
     await fs.mkdir(path.dirname(fullPath), { recursive: true });
     await writeFileIfMissing(fullPath, content);

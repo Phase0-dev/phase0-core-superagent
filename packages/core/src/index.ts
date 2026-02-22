@@ -37,6 +37,7 @@ export { OpenAIProvider } from "./llm/openai.js";
 export { OllamaProvider } from "./llm/ollama.js";
 export { GoogleProvider } from "./llm/google.js";
 export { HuggingFaceProvider } from "./llm/huggingface.js";
+export { AnthropicProvider } from "./llm/anthropic.js";
 export type { LLMProvider, InitialLLMConfig, ChatMessage, ChatCompletion } from "./llm/provider.js";
 export {
     ProviderRegistry,

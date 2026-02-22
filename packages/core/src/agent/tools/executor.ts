@@ -1,14 +1,14 @@
 /**
  * Tool Execution Framework: Production-grade skill invocation.
  *
- * OpenClaw-aligned features:
- *   - Schema validation before execution
- *   - Per-tool timeout with abort
- *   - Output truncation to prevent unbounded growth
- *   - Retry with exponential backoff
- *   - Tool gating: justification enforcement, allow/block lists
- *   - Structured logging with duration and retry tracking
- *   - Input normalization for LLM argument variations
+ * ARCHITECTURAL FIX: Input normalization, validation, and truncation
+ * are now extracted into separate modules for independent testability.
+ * This file focuses solely on the execution pipeline.
+ *
+ * Extracted modules:
+ *   - normalize.ts — LLM argument variation handling
+ *   - validate.ts  — Schema-based input validation
+ *   - truncation.ts — Output truncation + timeout wrapper
  */
 
 import type { SkillDescriptor, SkillInputSchema } from "../../skills/registry/types.js";
@@ -21,69 +21,15 @@ import {
   type PermissionConfig,
   type PermissionCheckResult,
 } from "../policy/permissions.js";
+import { normalizeInput } from "./normalize.js";
+import { validateToolInput } from "./validate.js";
+import { truncateForLog, truncateOutput, withTimeout, MAX_TOOL_OUTPUT_CHARS } from "./truncation.js";
 
-/** Common LLM alternates for the primary "prompt" argument. */
-const PROMPT_ALIASES = [
-  "prompt", "input", "topic", "what", "query", "task",
-  "description", "message", "content", "text",
-] as const;
-
-/** Normalize raw tool arguments to { prompt, options } for skill.run. */
-function normalizeInput(
-  input: Record<string, unknown>,
-): { prompt: string; options?: Record<string, unknown> } {
-  let promptVal: unknown = "";
-  for (const key of PROMPT_ALIASES) {
-    const v = input[key];
-    if (v != null && (typeof v === "string" ? v.trim() : String(v).trim())) {
-      promptVal = v;
-      break;
-    }
-  }
-  const prompt =
-    typeof promptVal === "string" ? promptVal : String(promptVal ?? "");
-  const options = input.options as Record<string, unknown> | undefined;
-  const rest: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(input)) {
-    if (
-      k !== "prompt" &&
-      !PROMPT_ALIASES.includes(k as any) &&
-      k !== "options"
-    )
-      rest[k] = v;
-  }
-  return {
-    prompt: prompt.trim() || "",
-    options:
-      options && typeof options === "object"
-        ? { ...options, ...rest }
-        : Object.keys(rest).length
-          ? rest
-          : undefined,
-  };
-}
-
-/** Validate normalized input against skill schema. Returns error message or null. */
-function validateToolInput(
-  normalized: { prompt: string; options?: Record<string, unknown> },
-  schema?: SkillInputSchema,
-): string | null {
-  if (!schema?.required?.length) return null;
-
-  for (const key of schema.required) {
-    const val =
-      key === "prompt" ? normalized.prompt : normalized.options?.[key];
-    if (val === undefined || val === null)
-      return `Missing required argument: ${key}`;
-    if (schema.properties?.[key]?.type === "string" && typeof val !== "string") {
-      return `Argument '${key}' must be a string`;
-    }
-  }
-  return null;
-}
+export { normalizeInput } from "./normalize.js";
+export { validateToolInput } from "./validate.js";
+export { truncateForLog, truncateOutput, withTimeout, MAX_TOOL_OUTPUT_CHARS } from "./truncation.js";
 
 export const DEFAULT_TOOL_TIMEOUT_MS = 60_000;
-export const MAX_TOOL_OUTPUT_CHARS = 10_000;
 
 export interface ToolExecutionResult {
   ok: boolean;
@@ -91,33 +37,6 @@ export interface ToolExecutionResult {
   error?: string;
   durationMs: number;
   log: ToolCallLog;
-}
-
-function truncateForLog(value: unknown): unknown {
-  if (value === null || value === undefined) return value;
-  const s = typeof value === "string" ? value : JSON.stringify(value);
-  if (s.length <= MAX_TOOL_OUTPUT_CHARS) return value;
-  return s.slice(0, MAX_TOOL_OUTPUT_CHARS) + "\n[... truncated ...]";
-}
-
-function truncateOutput(out: unknown): unknown {
-  if (out === null || out === undefined) return out;
-  const s = typeof out === "string" ? out : JSON.stringify(out);
-  if (s.length <= MAX_TOOL_OUTPUT_CHARS) return out;
-  return s.slice(0, MAX_TOOL_OUTPUT_CHARS) + "\n[... truncated ...]";
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  if (ms <= 0) return promise;
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(
-        () => reject(new Error(`Tool timed out after ${ms}ms`)),
-        ms,
-      ),
-    ),
-  ]);
 }
 
 export interface ExecuteToolOptions {
@@ -140,6 +59,8 @@ export interface ExecuteToolOptions {
   traceLogger?: import("../execution/trace.js").ExecutionTraceLogger;
   /** Current execution step index for tracing. */
   stepIndex?: number;
+  /** Shared memory manager from RuntimeContext. */
+  memoryManager?: import("../memory/manager.js").MemoryManager;
 }
 
 /**
@@ -157,7 +78,7 @@ export async function executeTool(
   const start = Date.now();
   const rawInput =
     typeof input === "object" && input !== null ? { ...input } : { prompt: "" };
-  const normalized = normalizeInput(rawInput);
+  const normalized = normalizeInput(rawInput, skill.schema);
 
   // ── Permission Check (Phase 4) ── runs FIRST, before any other gate
   if (options.permissionConfig) {
@@ -324,6 +245,7 @@ export async function executeTool(
       options: normalized.options,
       llmProvider: options.llmProvider,
       executionDepth: options.executionDepth,
+      memoryManager: options.memoryManager,
     });
 
     const result = await withTimeout(runPromise, timeoutMs);

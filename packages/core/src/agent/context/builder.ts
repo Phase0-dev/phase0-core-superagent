@@ -16,39 +16,18 @@ import type { SkillDescriptor } from "../../skills/registry/types.js";
 import { getRelevantToolDefinitions, TOOL_COUNT_THRESHOLD } from "../tools/tool-search.js";
 import type { MemoryManager } from "../memory/manager.js";
 
-// ─── Token Estimation ────────────────────────────────────────────────────────
+// Extracted modules — see tokens.ts, assembler.ts, compaction.ts
+import { CHARS_PER_TOKEN, estimateTokens, truncateHeadTail, readFileOrNull } from "./tokens.js";
+import { assembleContext, SOURCE_BUDGET_CAPS } from "./assembler.js";
+import { needsCompaction, compactSessionHistory } from "./compaction.js";
 
-const CHARS_PER_TOKEN = 4;
-
-function estimateTokens(text: string): number {
-  return Math.ceil(text.length / CHARS_PER_TOKEN);
-}
-
-// ─── Content Truncation ──────────────────────────────────────────────────────
-
-/** Truncate long files with head + tail strategy (OpenClaw-style). */
-function truncateHeadTail(content: string, maxChars: number): string {
-  if (content.length <= maxChars) return content;
-  const headRatio = 0.7;
-  const tailRatio = 0.3;
-  const head = Math.floor(maxChars * headRatio);
-  const tail = Math.floor(maxChars * tailRatio);
-  return (
-    content.slice(0, head) +
-    "\n\n[... content trimmed to fit context budget ...]\n\n" +
-    content.slice(-tail)
-  );
-}
-
-/** Read a file if it exists, return null otherwise. */
-async function readFileOrNull(filePath: string): Promise<string | null> {
-  try {
-    const content = await fs.readFile(filePath, "utf-8");
-    return content.trim() || null;
-  } catch {
-    return null;
-  }
-}
+// Re-export for backward compatibility
+export { estimateTokens, truncateHeadTail, readFileOrNull } from "./tokens.js";
+export { assembleContext, SOURCE_BUDGET_CAPS } from "./assembler.js";
+export { needsCompaction, compactSessionHistory } from "./compaction.js";
+// Token estimation and content truncation now live in ./tokens.ts
+// File reading utility now lives in ./tokens.ts
+// See the re-exports above for backward compatibility.
 
 // ─── Scoped Bootstrap Files ──────────────────────────────────────────────────
 
@@ -383,154 +362,7 @@ export async function buildContextChunks(options: BuildContextOptions): Promise<
 
   return chunks;
 }
-
-// ─── Context Assembly ────────────────────────────────────────────────────────
-
-/**
- * Per-source budget caps: max share of context window per category.
- * Prevents any single source from monopolizing the context.
- * Sum intentionally exceeds 1.0 — not all sources are present in every build.
- */
-const SOURCE_BUDGET_CAPS: Record<string, number> = {
-  SOUL: 0.10,              // Global identity config
-  USER: 0.08,              // Project config
-  AGENTS: 0.05,            // Agent definitions
-  MEMORY: 0.22,            // Long-term + short-term memory
-  RETRIEVED: 0.18,         // Codebase retrieval
-  TOOLS: 0.07,             // Tool definitions
-  WORKING_SET: 0.02,       // Active files list
-  SESSION: 0.25,           // Session history
-  COMPACTION_SUMMARY: 0.08, // Compaction summary
-  TASK: 0.10,              // User prompt
-  LOG: 0.05,               // Recent activity logs
-  IDENTITY: 0.05,          // Sub-agent identity
-};
-
-/**
- * Assemble context chunks into a single string, respecting token budget.
- * Higher-priority chunks are included first; lower-priority chunks are
- * progressively trimmed or dropped to fit.
- * Per-source caps prevent any category from monopolizing the window.
- */
-export function assembleContext(chunks: ContextChunk[], maxContextTokens: number): string {
-  // Sort by priority descending
-  const sorted = [...chunks].sort((a, b) => b.priority - a.priority);
-
-  // Track per-source consumption
-  const sourceTokensUsed: Record<string, number> = {};
-  let totalTokens = 0;
-  const included: string[] = [];
-
-  for (const chunk of sorted) {
-    // Per-source budget cap
-    const sourceKey = chunk.source;
-    const maxSourceTokens = Math.floor(maxContextTokens * (SOURCE_BUDGET_CAPS[sourceKey] ?? 0.10));
-    const sourceUsed = sourceTokensUsed[sourceKey] ?? 0;
-    const sourceRemaining = maxSourceTokens - sourceUsed;
-
-    if (sourceRemaining <= 0) continue; // This source already hit its cap
-
-    // Global budget check
-    const globalRemaining = maxContextTokens - totalTokens;
-    if (globalRemaining <= 0) break;
-
-    // Effective available tokens: min of source cap remaining and global remaining
-    const effectiveRemaining = Math.min(sourceRemaining, globalRemaining);
-
-    if (chunk.estimatedTokens <= effectiveRemaining) {
-      // Chunk fits entirely
-      included.push(chunk.content);
-      totalTokens += chunk.estimatedTokens;
-      sourceTokensUsed[sourceKey] = sourceUsed + chunk.estimatedTokens;
-    } else if (effectiveRemaining > 100) {
-      // Truncate to fit within budget
-      const maxChars = effectiveRemaining * CHARS_PER_TOKEN;
-      const truncated = truncateHeadTail(chunk.content, maxChars);
-      const truncTokens = estimateTokens(truncated);
-      included.push(truncated);
-      totalTokens += truncTokens;
-      sourceTokensUsed[sourceKey] = sourceUsed + truncTokens;
-    }
-    // else: not enough room, skip
-  }
-
-  return included.join("\n\n---\n\n");
-}
-
-// ─── Compaction Guard ────────────────────────────────────────────────────────
-
-/**
- * Check if context needs compaction (history oversized relative to window).
- * Returns true if session history alone would consume >50% of context budget.
- */
-export function needsCompaction(
-  sessionHistory: TranscriptMessage[],
-  maxContextTokens: number,
-  maxHistoryShare = 0.5,
-): boolean {
-  const historyTokens = sessionHistory.reduce(
-    (sum, m) => sum + estimateTokens(m.content),
-    0,
-  );
-  return historyTokens > maxContextTokens * maxHistoryShare;
-}
-
-/**
- * Compaction: summarize old messages to free context window.
- * Uses the first 40% of messages as the compaction target.
- * Falls back to simple truncation if LLM is unavailable.
- */
-export async function compactSessionHistory(
-  messages: TranscriptMessage[],
-  maxContextTokens: number,
-  llmProvider?: LLMProvider,
-): Promise<{ summary: string; retained: TranscriptMessage[] }> {
-  if (messages.length <= 4) {
-    // Too few messages to compact
-    return { summary: "", retained: messages };
-  }
-
-  // Split: compact the first ~40% of messages
-  const splitPoint = Math.max(2, Math.floor(messages.length * 0.4));
-  const toCompact = messages.slice(0, splitPoint);
-  const toRetain = messages.slice(splitPoint);
-
-  // Generate summary
-  const compactText = toCompact
-    .map((m) => `[${m.role}] ${m.content.slice(0, 500)}`)
-    .join("\n");
-
-  if (llmProvider) {
-    try {
-      const summaryCompletion = await llmProvider.chat([
-        {
-          role: "system",
-          content:
-            "Summarize the following conversation history concisely. Preserve: decisions made, files modified, errors encountered, TODOs, open questions, and key constraints. Output only the summary.",
-        },
-        { role: "user", content: compactText },
-      ]);
-      const summary = summaryCompletion.choices[0]?.message?.content || "";
-      if (summary.trim()) {
-        return { summary: summary.trim(), retained: toRetain };
-      }
-    } catch {
-      // LLM summary failed, fall through to heuristic
-    }
-  }
-
-  // Heuristic fallback: extract key lines
-  const keyLines: string[] = [];
-  for (const m of toCompact) {
-    if (m.role === "user") {
-      keyLines.push(`User asked: ${m.content.slice(0, 100)}`);
-    } else if (m.role === "assistant" && m.content.length > 50) {
-      keyLines.push(`Agent responded: ${m.content.slice(0, 100)}`);
-    }
-  }
-  const fallbackSummary =
-    `Prior conversation (${toCompact.length} messages compacted):\n` +
-    keyLines.slice(0, 10).join("\n");
-
-  return { summary: fallbackSummary, retained: toRetain };
-}
+// Context assembly and compaction logic now live in:
+//   ./assembler.ts  — budget-aware chunk assembly with per-source caps
+//   ./compaction.ts — history summarization with LLM/heuristic fallback
+// See the re-exports above for backward compatibility.
